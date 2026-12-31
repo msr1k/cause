@@ -2,9 +2,12 @@
 
 [Cause] is a tiny generic implementation of the [std::error::Error] trait.
 
-It takes 1 type parameter(`T: Debug`) who describes what error type happened.
+The kind `K` determines the description shown by `Cause<K>`. Implement `Display`
+by hand or with `thiserror`, or use `display_from_debug!` to reuse `Debug`.
+Using the macro on a type that already implements `Display` causes a conflicting implementation.
 
-It is dereferencable as `&T`.
+Use `kind()` to borrow the classification. Only formatting requires `Display`,
+and implementing `Error` requires both `Debug` and `Display`.
 
 And if you use macro [cause], it automatically stores some extra information,
 the filename and line number, only when it was compiled with `debug_assertions`.
@@ -19,6 +22,7 @@ pub enum ErrorType {
     NotFoundError,
 }
 
+cause::display_from_debug!(ErrorType);
 use ErrorType::*;
 use cause::Cause;
 use std::error::Error;
@@ -32,7 +36,7 @@ assert!(cause.source().is_none());
 // It is dereferencable.
 assert_eq!(*cause, InternalError);
 
-let http_status_code = match *cause {
+let http_status_code = match cause.kind() {
     InternalError => 500,
     InvalidArgumentsError => 400,
     NotFoundError => 404,
@@ -66,12 +70,12 @@ use cause::cause;
 let cause = cause!(InternalError);
 println!("{}", cause);
   // => "InternalError" on release build
-  // => "InternalError: [lib.rs:64]" on debug build
+  // => "InternalError: [lib.rs:68]" on debug build
 
 let cause = cause!(NotFoundError, "There is no such contents.");
 println!("{}", cause);
   // => "NotFoundError: There is no such contents." on release build
-  // => "NotFoundError: There is no such contents. [lib.rs:69]" on debug build
+  // => "NotFoundError: There is no such contents. [lib.rs:73]" on debug build
 
 ```
 
