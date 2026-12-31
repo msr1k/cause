@@ -36,6 +36,10 @@ assert!(cause.source().is_none());
 // It is dereferencable.
 assert_eq!(*cause, InternalError);
 
+// When the kind implements PartialEq, only the kind is compared.
+assert_eq!(cause, Cause::new(InternalError).msg("reading config"));
+assert_ne!(cause, Cause::new(NotFoundError));
+
 let http_status_code = match cause.kind() {
     InternalError => 500,
     InvalidArgumentsError => 400,
