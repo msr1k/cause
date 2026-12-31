@@ -27,9 +27,9 @@
 
 ### 分類型の表示を選べるようにする
 
-- [ ] `Cause<K>` の `Display` を `K: Display`、`Error` を `K: Debug + Display` の条件で実装する。生成や `kind()` の呼び出しには表示用の制約を課さない。
-- [ ] `macro_rules!` で `display_from_debug!` を提供する。利用者が定義した型に、`Debug` 表現をそのまま出力する `Display` を実装する。
-- [ ] 上表の両方の表示を確認する。`thiserror` の併用例は利用側のクレートで検証する。既に `Display` を実装した型に補助マクロを使うと実装が重複することを明記する。
+- [x] `Cause<K>` の `Display` を `K: Display`、`Error` を `K: Debug + Display` の条件で実装する。生成や `kind()` の呼び出しには表示用の制約を課さない。
+- [x] `macro_rules!` で `display_from_debug!` を提供する。利用者が定義した型に、`Debug` 表現をそのまま出力する `Display` を実装する。
+- [x] 上表の両方の表示を確認する。`thiserror` の併用例は利用側のクレートで検証する。既に `Display` を実装した型に補助マクロを使うと実装が重複することを明記する。
 
 ### 原因の重複表示を防ぐ
 
@@ -41,7 +41,7 @@
 
 ### 分類、コンテキスト、原因、発生位置を分ける
 
-- [ ] `kind() -> &K` を追加する。`match err.kind()` で分類できる例を掲載し、既存の `cause()` と `Deref` の扱いを決める。
+- [ ] `kind()` の追加後、既存の `cause()` と `Deref` の扱いを決める。
 - [ ] `.msg()` を `.with_context()` に、`message()` を `context() -> Option<&str>` に移行する。分類の説明は `context()` に含めない。
 - [ ] `.src()` を `.with_source()` に移行する。元のエラーは引き続き `Error::source()` から取得できるようにする。
 - [ ] `#[track_caller]` と `std::panic::Location` で呼び出し位置を記録し、`location()` から取得できるようにする。

@@ -6,6 +6,21 @@ enum ErrorType {
     AnotherError,
 }
 
+cause::display_from_debug!(ErrorType);
+
+#[test]
+fn display_from_debug_uses_variant_name() {
+    #[derive(Debug)]
+    enum Kind {
+        Config,
+    }
+    cause::display_from_debug!(Kind);
+
+    let err = cause::Cause::new(Kind::Config);
+    assert_eq!(err.to_string(), "Config");
+    assert_eq!(err.msg("Failed to read config.toml").to_string(), "Config: Failed to read config.toml");
+}
+
 #[test]
 fn one_argument_macro_test() {
     let (call_line, cause) = (line!(), cause!(ErrorType::SomeError));
