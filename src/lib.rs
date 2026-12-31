@@ -114,6 +114,9 @@ macro_rules! cause {
 use std::error::Error;
 
 /// A tiny generic implementation of the [std::error::Error] trait.
+///
+/// When `T` implements [`PartialEq`], two errors compare equal if their
+/// [kinds](Cause::kind) compare equal. Messages and sources are ignored.
 #[derive(Debug)]
 pub struct Cause<T> {
     cause: T,
@@ -157,6 +160,12 @@ impl<T> Cause<T> {
     /// Get a reference to the message
     pub fn message(&self) -> Option<&String> {
         self.msg.as_ref()
+    }
+}
+
+impl<T: PartialEq> PartialEq for Cause<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind() == other.kind()
     }
 }
 
@@ -210,6 +219,27 @@ mod tests {
         struct Kind;
         let error = super::Cause::new(Kind);
         let _: &Kind = error.kind();
+    }
+
+    #[test]
+    fn equality_requires_only_partial_eq_on_the_kind() {
+        #[derive(PartialEq)]
+        struct Kind(u8);
+
+        let error = super::Cause::new(Kind(1));
+        assert!(error == super::Cause::new(Kind(1)));
+        assert!(error != super::Cause::new(Kind(2)));
+    }
+
+    #[test]
+    fn equality_ignores_messages_and_sources() {
+        use std::io::{self, ErrorKind};
+
+        let first = crate::cause!(ErrorType::InternalError, "reading config")
+            .src(io::Error::new(ErrorKind::NotFound, "missing"));
+        let second = crate::cause!(ErrorType::InternalError, "reading cache");
+
+        assert_eq!(first, second);
     }
 
     #[test]
