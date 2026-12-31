@@ -68,8 +68,8 @@
 //!
 //! let cause = cause!(NotFoundError, "There is no such contents.");
 //! println!("{}", cause);
-//!   // => "InternalError: There is no such contents." on release build
-//!   // => "InternalError: There is no such contents. [lib.rs:69]" on debug build
+//!   // => "NotFoundError: There is no such contents." on release build
+//!   // => "NotFoundError: There is no such contents. [lib.rs:69]" on debug build
 //!
 //! ```
 
@@ -132,10 +132,7 @@ impl<T> Cause<T> {
 
     /// Get a reference to the message
     pub fn message(&self) -> Option<&String> {
-        match self.msg.as_ref() {
-            Some(msg) => Some(msg),
-            None => None,
-        }
+        self.msg.as_ref()
     }
 }
 
@@ -180,42 +177,30 @@ mod tests {
     pub enum ErrorType {
         InvalidArgumentsError,
         InternalError,
-        UnknownError,
-    }
-
-    #[derive(Debug)]
-    enum AlphabetError {
-        AError,
-        BError,
-        CError,
     }
 
     #[test]
-    fn it_works() {
-        use ErrorType::*;
-        use AlphabetError::*;
-        use super::Cause;
+    fn kind_and_optional_message() {
+        let error = super::Cause::new(ErrorType::InvalidArgumentsError);
+        assert_eq!(*error, ErrorType::InvalidArgumentsError);
+        assert!(error.message().is_none());
+        assert_eq!(error.to_string(), "InvalidArgumentsError");
 
-        let cause = Cause::new(InternalError);
-        let http_status_code = match *cause {
-            InternalError => 500,
-            InvalidArgumentsError => 400,
-            _ => 418
-        };
-        assert_eq!(*cause, InternalError);
-        assert_eq!(http_status_code, 500);
+        let error = error.msg("oops");
+        assert_eq!(error.message().map(String::as_str), Some("oops"));
+        assert_eq!(error.to_string(), "InvalidArgumentsError: oops");
+    }
 
-        println!("{}", Cause::new(InternalError).msg("oh no!"));
-        println!("{}", Cause::new(InvalidArgumentsError).msg("oops"));
+    #[test]
+    fn preserves_io_source() {
+        use std::error::Error;
+        use std::io::{self, ErrorKind};
 
-        println!("{}", Cause::new(AError));
-        println!("{}", Cause::new(BError));
-
-        println!("{}", Cause::new(InternalError).src(Cause::new(UnknownError).msg("nested")).msg("something went wrong"));
-        println!("{}", Cause::new(InternalError).src(Cause::new(CError)).msg( "another nested"));
-
-        use std::io::{Error, ErrorKind};
-        let io_err = Error::new(ErrorKind::Other, "oh no!");
-        println!("{}", Cause::new(InternalError).src(io_err).msg("internal error caused by io error"));
+        let error = super::Cause::new(ErrorType::InternalError);
+        assert!(error.source().is_none());
+        let error = error.src(io::Error::new(ErrorKind::NotFound, "missing"));
+        let source = error.source().unwrap().downcast_ref::<io::Error>().unwrap();
+        assert_eq!(source.kind(), ErrorKind::NotFound);
+        assert_eq!(error.to_string(), "InternalError\n\nCaused by:\n    missing\n");
     }
 }

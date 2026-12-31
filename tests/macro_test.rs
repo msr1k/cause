@@ -8,11 +8,11 @@ enum ErrorType {
 
 #[test]
 fn one_argument_macro_test() {
-    let cause = cause!(ErrorType::SomeError);
+    let (call_line, cause) = (line!(), cause!(ErrorType::SomeError));
     if cfg!(debug_assertions) { // $ cargo test
         assert_eq!(
             format!("{}", cause),
-            "SomeError: [tests/macro_test.rs:11]".to_string()
+            format!("SomeError: [{}:{}]", file!(), call_line)
         );
     } else {                    // $ cargo test --release
         assert_eq!(
@@ -24,11 +24,11 @@ fn one_argument_macro_test() {
 
 #[test]
 fn two_argument_macro_test() {
-    let cause = cause!(ErrorType::AnotherError, "Something went wrong!");
+    let (call_line, cause) = (line!(), cause!(ErrorType::AnotherError, "Something went wrong!"));
     if cfg!(debug_assertions) { // $ cargo test
         assert_eq!(
             format!("{}", cause),
-            "AnotherError: Something went wrong! [tests/macro_test.rs:27]".to_string()
+            format!("AnotherError: Something went wrong! [{}:{}]", file!(), call_line)
         );
     } else {                    // $ cargo test --release
         assert_eq!(

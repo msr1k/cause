@@ -70,8 +70,8 @@ println!("{}", cause);
 
 let cause = cause!(NotFoundError, "There is no such contents.");
 println!("{}", cause);
-  // => "InternalError: There is no such contents." on release build
-  // => "InternalError: There is no such contents. [lib.rs:69]" on debug build
+  // => "NotFoundError: There is no such contents." on release build
+  // => "NotFoundError: There is no such contents. [lib.rs:69]" on debug build
 
 ```
 
@@ -83,10 +83,10 @@ println!("{}", cause);
 
 ### 0.1.1
 
-Following getter methods are added to [Cuase].
+Following getter methods are added to [Cause].
 
 - `Cause::message()`
-- `Cuase::cause()`
+- `Cause::cause()`
 
 ### 0.1.0
 
