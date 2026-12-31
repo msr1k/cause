@@ -1,11 +1,20 @@
 # cause の開発計画
 
 外部依存ゼロのまま、Rust で型付きエラーを手軽に扱えるようにする。
-呼び出し側は enum で処理を分岐し、調査時にはメッセージ、発生位置、元のエラーを確認できるようにする。
+呼び出し側は `kind()` で処理を分岐し、調査時にはコンテキスト、発生位置、元のエラーを確認できるようにする。
 
-0.1.2 では、利用者がエラーを変換するたびに `map_err` で分類と原因を結び付ける必要がある。
-この手間を減らす `ResultExt` を機能追加の最優先とする。先に原因の表示と型制約を整える。
-以下のバージョンと API 名は提案段階にある。
+## 設計方針
+
+エラーの説明は分類型 `K` の `Display` に委ねる。`Cause<K>` は発生時の状況をコンテキストとして付け加える。
+例えば、設定ファイルの読み込みに失敗したとき、同じコンテキストでも分類型の定義によって表示が変わる。
+
+| 分類型の定義 | コンテキストなし | コンテキストあり |
+|---|---|---|
+| `cause::display_from_debug!(Kind);` | `Config` | `Config: Failed to read config.toml` |
+| `thiserror` の `#[error("Configuration error")]` | `Configuration error` | `Configuration error: Failed to read config.toml` |
+
+利用者は手書きの `Display` も選べる。`cause` 本体は `thiserror` に依存せず、独自のメッセージ定義構文も提供しない。
+以下は実装計画で、バージョンと API 名は暫定とする。
 
 ## 0.1.3 既存の挙動をテストで確認する
 
@@ -16,26 +25,32 @@
 
 ## 0.2.0 エラーの表示と相互運用性を改善する
 
+### 分類型の表示を選べるようにする
+
+- [ ] `Cause<K>` の `Display` を `K: Display`、`Error` を `K: Debug + Display` の条件で実装する。生成や `kind()` の呼び出しには表示用の制約を課さない。
+- [ ] `macro_rules!` で `display_from_debug!` を提供する。利用者が定義した型に、`Debug` 表現をそのまま出力する `Display` を実装する。
+- [ ] 上表の両方の表示を確認する。`thiserror` の併用例は利用側のクレートで検証する。既に `Display` を実装した型に補助マクロを使うと実装が重複することを明記する。
+
 ### 原因の重複表示を防ぐ
 
 0.1.2 で `Load → Read → disk` の順にエラーを重ね、`source()` をたどって各層を表示すると、`disk` が3回出力される。
 
-- [ ] [Rust の表示指針](https://doc.rust-lang.org/std/error/trait.Error.html) に合わせ、`{}` では自身の分類とメッセージだけを出力する。原因は `source()` で返す。
+- [ ] [Rust の表示指針](https://doc.rust-lang.org/std/error/trait.Error.html) に合わせ、`{}` では分類の説明を出力し、コンテキストがあるときだけ `: ` と本文を続ける。原因は `source()` で返す。
 - [ ] `{:#}` で原因を順に表示する。各層の通常表示を使い、上記の例で各エラーが1回ずつ出ることをテストする。
 - [ ] `Display` では中間の `String` を組み立てず、`write!` でフォーマッターに直接書き込む。
 
-### 分類、メッセージ、発生位置を分ける
+### 分類、コンテキスト、原因、発生位置を分ける
 
-- [ ] `kind() -> &T` を追加する。`match err.kind()` で分類できる例を掲載し、既存の `cause()` と `Deref` の扱いを決める。
-- [ ] `message()` を `Option<&str>` に変更し、`as_deref()` で返す。
+- [ ] `kind() -> &K` を追加する。`match err.kind()` で分類できる例を掲載し、既存の `cause()` と `Deref` の扱いを決める。
+- [ ] `.msg()` を `.with_context()` に、`message()` を `context() -> Option<&str>` に移行する。分類の説明は `context()` に含めない。
+- [ ] `.src()` を `.with_source()` に移行する。元のエラーは引き続き `Error::source()` から取得できるようにする。
 - [ ] `#[track_caller]` と `std::panic::Location` で呼び出し位置を記録し、`location()` から取得できるようにする。
-- [ ] `cause!(kind, "oops")` と `cause!(kind).msg("oops")` の両方で、メッセージが `"oops"` になり、発生位置が残ることを debug と release で検証する。
-- [ ] `.msg()` と `.src()` に対し、`.with_message()` と `.with_source()` を採用するか決める。
+- [ ] `cause!(kind, "oops")` と `Cause::new(kind).with_context("oops")` の両方で、`context()` が `Some("oops")` を返し、発生位置が残ることを debug と release で検証する。
 
 ### 他のエラー型と組み合わせる
 
-- [ ] 原因の格納型と `src()` の引数に `Sync` を追加する。`Cause<()>` が `Send + Sync` を満たすことをコンパイル時に検証する。
-- [ ] 移行ガイドに、`Sync` を満たさない原因の扱い、表示形式、`message()` の戻り値、発生位置の取得方法の変更を書く。
+- [ ] 原因の格納型と `with_source()` の引数に `Sync` を追加する。上表の `Cause<Kind>` が `Error + Send + Sync` を満たすことをコンパイル時に検証する。
+- [ ] 移行ガイドに、従来 `Debug` だけを実装していた自作の分類型に補助マクロを追加する例を載せる。メソッド名、戻り値、表示形式、発生位置の変更と、`Sync` を満たさない原因の扱いも説明する。
 
 ## 0.3.0 エラー変換の記述を減らす
 
@@ -50,6 +65,8 @@ enum Kind {
     Parse,
 }
 
+cause::display_from_debug!(Kind);
+
 fn load(path: &str) -> Result<u32, Cause<Kind>> {
     let text = std::fs::read_to_string(path)
         .with_cause(Kind::Read, || format!("Failed to read {path}"))?;
@@ -59,9 +76,9 @@ fn load(path: &str) -> Result<u32, Cause<Kind>> {
 ```
 
 - [ ] `ResultExt::cause(kind)` で成功値をそのまま返し、失敗時は元のエラーを `source()` に保持する。
-- [ ] `ResultExt::with_cause(kind, f)` で失敗時だけ `f` を呼ぶ。発生位置が利用者の呼び出し行になることも確認する。
-- [ ] `Cause::map_kind()` で分類の型を変換できるようにする。メッセージ、原因、発生位置が変わらないことを検証する。
-- [ ] README の冒頭に「Typed errors without boilerplate.」と上の例を掲載する。`anyhow`、`thiserror`、`cause` がそれぞれ適する場面を説明する。
+- [ ] `ResultExt::with_cause(kind, f)` で失敗時だけ `f` を呼び、戻り値をコンテキストに設定する。発生位置が利用者の呼び出し行になることも確認する。
+- [ ] `Cause::map_kind()` で分類の型を変換できるようにする。表示が変換先の `Display` に従い、コンテキスト、原因、発生位置が変わらないことを検証する。
+- [ ] README の冒頭に上の例を掲載する。補助マクロを `thiserror` の derive に置き換えても `load` の本体は変わらないことを示す。`anyhow` が適する場面も説明する。
 
 ## 0.4.0 実用例とメモリ使用量を見直す
 
