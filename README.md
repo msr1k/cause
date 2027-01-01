@@ -58,7 +58,7 @@ and implementing `Error` requires both `Debug` and `Display`.
 Use `{}` to display the kind and optional context. Use `{:#}` to include the
 full chain of errors returned by `source()`, separated by `: `.
 
-Both `Cause::new` and `cause!` record the call site in debug and release builds.
+`Cause::new` and the `ResultExt` methods record the call site in debug and release builds.
 Use `location()` to access the file, line and column.
 
 ## Examples
@@ -102,9 +102,7 @@ assert_eq!(format!("{:#}", cause), "InternalError: NotFoundError");
 assert!(cause.context().is_none());
 assert!(cause.source().is_some());
 
-use cause::cause;
-
-let error = cause!(InternalError, "reading config.toml");
+let error = Cause::new(InternalError).with_context("reading config.toml");
 assert_eq!(error.context(), Some("reading config.toml"));
 assert_eq!(error.location().file(), file!());
 assert_eq!(error.to_string(), "InternalError: reading config.toml");
@@ -142,10 +140,16 @@ The default `{}` format now shows just the kind and optional context.
 Use `{:#}` to include the source chain, or follow `Error::source()` to
 inspect each error individually.
 
-Both `Cause::new` and `cause!` now capture the caller's location in debug
-and release builds. The macro previously appended the file and line to
-the message in debug builds. Use `error.location()` to read the location
-separately.
+`cause!` is deprecated in 0.2.0 and scheduled for removal in 0.3.0.
+
+| Deprecated call | Replacement |
+| --- | --- |
+| `cause!(kind)` | `Cause::new(kind)` |
+| `cause!(kind, text)` | `Cause::new(kind).with_context(text)` |
+
+Import `cause::Cause` to use the replacements. Both forms preserve the
+call site in debug and release builds. Use `error.location()` to read the
+file and line that the macro previously appended to the debug message.
 
 `with_source()` now requires `Error + Send + Sync + 'static`. This allows
 `Cause<K>` to implement `Send + Sync` when `K` does. If a source lacks
