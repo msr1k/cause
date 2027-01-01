@@ -7,6 +7,9 @@
 //! Use `kind()` to borrow the classification. Only formatting requires `Display`,
 //! and implementing `Error` requires both `Debug` and `Display`.
 //!
+//! Use `{}` to display the kind and optional message. Use `{:#}` to include the
+//! full chain of errors returned by `source()`, separated by `: `.
+//!
 //! And if you use macro [cause], it automatically stores some extra information,
 //! the filename and line number, only when it was compiled with `debug_assertions`.
 //!
@@ -49,10 +52,8 @@
 //!
 //! // set the source of this error (any error type can be set with `src()`):
 //! let cause = Cause::new(InternalError).src(Cause::new(NotFoundError));
-//! assert_eq!(
-//!     cause.to_string(),
-//!     "InternalError\n\nCaused by:\n    NotFoundError\n".to_string()
-//! );
+//! assert_eq!(cause.to_string(), "InternalError");
+//! assert_eq!(format!("{:#}", cause), "InternalError: NotFoundError");
 //! assert!(cause.message().is_none());
 //! assert!(cause.source().is_some());
 //!
@@ -165,23 +166,24 @@ use std::fmt::Debug;
 
 impl<T: Display> Display for Cause<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> Result<(), std::fmt::Error> {
-        let mut message: String = match self.msg.as_ref() {
-            Some(m) => format!("{}: {}", self.cause, m),
-            None => format!("{}", self.cause),
-        };
-        if let Some(ref s) = self.src {
-            message.push_str(&format!("\n\nCaused by:\n    {}\n", s));
+        write!(f, "{}", self.cause)?;
+        if let Some(message) = &self.msg {
+            write!(f, ": {}", message)?;
         }
-        write!(f, "{}", message)
+        if f.alternate() {
+            let mut next = self.src.as_deref().map(|e| e as &dyn Error);
+            while let Some(error) = next {
+                write!(f, ": {}", error)?;
+                next = error.source();
+            }
+        }
+        Ok(())
     }
 }
 
 impl<T: Debug + Display> Error for Cause<T> {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match &self.src {
-            Some(e) => Some(e.as_ref()),
-            None => None,
-        }
+        self.src.as_deref().map(|e| e as &dyn Error)
     }
 }
 
@@ -249,6 +251,25 @@ mod tests {
         let error = error.src(io::Error::new(ErrorKind::NotFound, "missing"));
         let source = error.source().unwrap().downcast_ref::<io::Error>().unwrap();
         assert_eq!(source.kind(), ErrorKind::NotFound);
-        assert_eq!(error.to_string(), "InternalError\n\nCaused by:\n    missing\n");
+        assert_eq!(error.to_string(), "InternalError");
+        assert_eq!(format!("{:#}", error), "InternalError: missing");
+    }
+
+    #[test]
+    fn displays_each_layer_once() {
+        use std::error::Error;
+
+        let read = super::Cause::new("Read").src(std::io::Error::other("disk"));
+        let load = super::Cause::new("Load").src(read);
+
+        assert_eq!(load.to_string(), "Load");
+        let read = load.source().unwrap();
+        assert_eq!(read.to_string(), "Read");
+        assert_eq!(read.source().unwrap().to_string(), "disk");
+        assert_eq!(format!("{:#}", load), "Load: Read: disk");
+
+        let load = load.msg("config.toml");
+        assert_eq!(load.to_string(), "Load: config.toml");
+        assert_eq!(format!("{:#}", load), "Load: config.toml: Read: disk");
     }
 }
