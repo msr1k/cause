@@ -1,6 +1,52 @@
 # cause
 
-[Cause] is a tiny generic implementation of the [std::error::Error] trait.
+Use `ResultExt` to classify errors as they propagate through `?`. The
+original error stays available through `Error::source()`, and `with_cause`
+builds the context only on failure.
+
+```rust
+use cause::{Cause, ResultExt};
+
+#[derive(Debug)]
+enum Kind {
+    Read,
+    Parse,
+}
+
+cause::display_from_debug!(Kind);
+
+fn load(path: &str) -> Result<u32, Cause<Kind>> {
+    let text = std::fs::read_to_string(path)
+        .with_cause(Kind::Read, || format!("Failed to read {path}"))?;
+
+    text.trim().parse().cause(Kind::Parse)
+}
+```
+
+For custom descriptions, replace the `Kind` definition and
+`display_from_debug!` invocation with the following definition in a project
+that uses `thiserror`. The body of `load` stays the same.
+
+```rust
+#[derive(Debug, thiserror::Error)]
+enum Kind {
+    #[error("File read failed")]
+    Read,
+    #[error("Invalid number")]
+    Parse,
+}
+```
+
+Choose `cause` when callers need to match on `error.kind()`, for example
+to handle read and parse failures differently. For a command-line tool
+that reports failures with context and exits, `anyhow` lets you propagate
+different error types without defining a shared classification.
+
+## Working with errors
+
+Use `error.map_kind(f)` to translate the kind while keeping the context,
+source and original location. Wrapping an existing error with `.cause(kind)`
+keeps the previous classification in the source chain.
 
 The kind `K` determines the description shown by `Cause<K>`. Implement `Display`
 by hand or with `thiserror`, or use `display_from_debug!` to reuse `Debug`.

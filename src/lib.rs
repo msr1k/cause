@@ -124,6 +124,16 @@ impl<T> Cause<T> {
         self
     }
 
+    /// Transform the kind while preserving the context, source and original call site.
+    pub fn map_kind<U>(self, f: impl FnOnce(T) -> U) -> Cause<U> {
+        Cause {
+            kind: f(self.kind),
+            context: self.context,
+            source: self.source,
+            location: self.location,
+        }
+    }
+
     /// Borrow the classification without requiring formatting traits.
     pub fn kind(&self) -> &T {
         &self.kind
@@ -134,9 +144,42 @@ impl<T> Cause<T> {
         self.context.as_deref()
     }
 
-    /// Return the call site of [Self::new] or [cause!].
+    /// Return the call site of [Self::new], [cause!] or the [ResultExt] conversion.
     pub fn location(&self) -> &'static Location<'static> {
         self.location
+    }
+}
+
+/// Classify a failed result and keep its original error as the source.
+pub trait ResultExt<T> {
+    /// Attach a kind to an error at the caller's location.
+    #[track_caller]
+    fn cause<K>(self, kind: K) -> Result<T, Cause<K>>;
+
+    /// Attach a kind and compute context only on failure.
+    #[track_caller]
+    fn with_cause<K, C: Into<String>>(
+        self,
+        kind: K,
+        context: impl FnOnce() -> C,
+    ) -> Result<T, Cause<K>>;
+}
+
+impl<T, E: Error + Send + Sync + 'static> ResultExt<T> for Result<T, E> {
+    fn cause<K>(self, kind: K) -> Result<T, Cause<K>> {
+        match self {
+            Ok(value) => Ok(value),
+            Err(error) => Err(Cause::new(kind).with_source(error)),
+        }
+    }
+
+    fn with_cause<K, C: Into<String>>(
+        self,
+        kind: K,
+        context: impl FnOnce() -> C,
+    ) -> Result<T, Cause<K>> {
+        self.cause(kind)
+            .map_err(|error| error.with_context(context()))
     }
 }
 
