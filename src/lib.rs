@@ -10,7 +10,7 @@
 //! Use `{}` to display the kind and optional context. Use `{:#}` to include the
 //! full chain of errors returned by `source()`, separated by `: `.
 //!
-//! Both `Cause::new` and `cause!` record the call site in debug and release builds.
+//! `Cause::new` and the `ResultExt` methods record the call site in debug and release builds.
 //! Use `location()` to access the file, line and column.
 //!
 //! # Examples
@@ -54,9 +54,7 @@
 //! assert!(cause.context().is_none());
 //! assert!(cause.source().is_some());
 //!
-//! use cause::cause;
-//!
-//! let error = cause!(InternalError, "reading config.toml");
+//! let error = Cause::new(InternalError).with_context("reading config.toml");
 //! assert_eq!(error.context(), Some("reading config.toml"));
 //! assert_eq!(error.location().file(), file!());
 //! assert_eq!(error.to_string(), "InternalError: reading config.toml");
@@ -78,6 +76,12 @@ macro_rules! display_from_debug {
 }
 
 /// Creates a [Cause] with an optional context at the macro call site.
+///
+/// Scheduled for removal in 0.3.0. [Cause::new] records the same call site.
+#[deprecated(
+    since = "0.2.0",
+    note = "use `Cause::new(kind)` or `Cause::new(kind).with_context(context)`"
+)]
 #[macro_export]
 macro_rules! cause {
     ($kind:expr) => {
@@ -144,7 +148,7 @@ impl<T> Cause<T> {
         self.context.as_deref()
     }
 
-    /// Return the call site of [Self::new], [cause!] or the [ResultExt] conversion.
+    /// Return the call site of [Self::new] or the [ResultExt] conversion.
     pub fn location(&self) -> &'static Location<'static> {
         self.location
     }

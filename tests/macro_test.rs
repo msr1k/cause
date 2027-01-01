@@ -1,5 +1,3 @@
-use cause::cause;
-
 #[derive(Debug)]
 enum ErrorType {
     SomeError,
@@ -22,8 +20,9 @@ fn display_from_debug_uses_variant_name() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn one_argument_macro_test() {
-    let (line, error) = (line!(), cause!(ErrorType::SomeError));
+    let (line, error) = (line!(), cause::cause!(ErrorType::SomeError));
     assert_eq!(error.location().file(), file!());
     assert_eq!(error.location().line(), line);
     assert_eq!(error.context(), None);
@@ -31,8 +30,9 @@ fn one_argument_macro_test() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn macro_preserves_context_and_location() {
-    let (line, error) = (line!(), cause!(ErrorType::AnotherError, "oops"));
+    let (line, error) = (line!(), cause::cause!(ErrorType::AnotherError, "oops"));
     assert_eq!(error.location().file(), file!());
     assert_eq!(error.location().line(), line);
     assert_eq!(error.context(), Some("oops"));

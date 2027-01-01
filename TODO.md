@@ -46,6 +46,7 @@
 - [x] `.src()` を `.with_source()` に移行する。元のエラーは引き続き `Error::source()` から取得できるようにする。
 - [x] `#[track_caller]` と `std::panic::Location` で呼び出し位置を記録し、`location()` から取得できるようにする。
 - [x] `cause!(kind, "oops")` と `Cause::new(kind).with_context("oops")` の両方で、`context()` が `Some("oops")` を返し、発生位置が残ることを debug と release で検証する。
+- [x] `cause!` を非推奨にし、警告と移行ガイドに `Cause::new(kind)` と `Cause::new(kind).with_context(text)` を示す。
 
 ### 他のエラー型と組み合わせる
 
@@ -53,6 +54,8 @@
 - [x] 移行ガイドに、従来 `Debug` だけを実装していた自作の分類型に補助マクロを追加する例を載せる。メソッド名、戻り値、表示形式、発生位置の変更と、`Sync` を満たさない原因の扱いも説明する。
 
 ## 0.3.0 エラー変換の記述を減らす
+
+- [ ] 非推奨の `cause!` とその互換性テストを削除する。
 
 次のコードを利用例としてコンパイルできることを目標にする。
 
