@@ -1,5 +1,13 @@
 # cause
 
+Add `cause` to your `Cargo.toml`. If you're upgrading from 0.1.x, see the
+[migration guide](#migrating-from-01x) for breaking changes.
+
+```toml
+[dependencies]
+cause = "0.2.0"
+```
+
 Use `ResultExt` to classify errors as they propagate through `?`. The
 original error stays available through `Error::source()`, and `with_cause`
 builds the context only on failure.
@@ -158,6 +166,32 @@ need its text, use `.with_context(err.to_string())`. This keeps the text
 but discards the original error type and its source chain.
 
 ## Changelog
+
+### 0.2.0
+
+**Breaking changes**
+
+- `Cause<K>` now uses `K: Display` for formatting and requires `K: Debug + Display`
+  to implement `Error`. Use `display_from_debug!` for kinds that only implement `Debug`.
+- `{}` displays the kind and optional context. Use `{:#}` for the full source chain.
+- `kind()` replaces the inherent `cause()` method and `Deref`. Use `with_context()`,
+  `context() -> Option<&str>` and `with_source()` in place of `msg()`, `message()`
+  and `src()`. Sources now require `Sync` in addition to `Send`.
+- `cause!` now stores the call site separately from the context in both debug
+  and release builds.
+
+**Added**
+
+- `ResultExt::cause()` and `ResultExt::with_cause()` classify failures while
+  preserving the original error. The latter computes context only on failure.
+- `Cause::map_kind()` changes the classification while preserving the context,
+  source and call site.
+- `Cause::location()` exposes the file, line and column recorded at creation.
+
+**Deprecated**
+
+- `cause!` is scheduled for removal in 0.3.0. Use `Cause::new(kind)` and
+  optionally chain `.with_context(text)`.
 
 ### 0.1.2
 
