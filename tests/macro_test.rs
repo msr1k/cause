@@ -18,37 +18,39 @@ fn display_from_debug_uses_variant_name() {
 
     let err = cause::Cause::new(Kind::Config);
     assert_eq!(err.to_string(), "Config");
-    assert_eq!(err.msg("Failed to read config.toml").to_string(), "Config: Failed to read config.toml");
+    assert_eq!(err.with_context("Failed to read config.toml").to_string(), "Config: Failed to read config.toml");
 }
 
 #[test]
 fn one_argument_macro_test() {
-    let (call_line, cause) = (line!(), cause!(ErrorType::SomeError));
-    if cfg!(debug_assertions) { // $ cargo test
-        assert_eq!(
-            format!("{}", cause),
-            format!("SomeError: [{}:{}]", file!(), call_line)
-        );
-    } else {                    // $ cargo test --release
-        assert_eq!(
-            format!("{}", cause),
-            "SomeError".to_string()
-        );
-    }
+    let (line, error) = (line!(), cause!(ErrorType::SomeError));
+    assert_eq!(error.location().file(), file!());
+    assert_eq!(error.location().line(), line);
+    assert_eq!(error.context(), None);
+    assert_eq!(error.to_string(), "SomeError");
 }
 
 #[test]
-fn two_argument_macro_test() {
-    let (call_line, cause) = (line!(), cause!(ErrorType::AnotherError, "Something went wrong!"));
-    if cfg!(debug_assertions) { // $ cargo test
-        assert_eq!(
-            format!("{}", cause),
-            format!("AnotherError: Something went wrong! [{}:{}]", file!(), call_line)
-        );
-    } else {                    // $ cargo test --release
-        assert_eq!(
-            format!("{}", cause),
-            "AnotherError: Something went wrong!".to_string()
-        );
-    }
+fn macro_preserves_context_and_location() {
+    let (line, error) = (line!(), cause!(ErrorType::AnotherError, "oops"));
+    assert_eq!(error.location().file(), file!());
+    assert_eq!(error.location().line(), line);
+    assert_eq!(error.context(), Some("oops"));
+    assert_eq!(error.to_string(), "AnotherError: oops");
+}
+
+#[test]
+fn builders_preserve_creation_location() {
+    use std::error::Error;
+
+    let (line, error) = (line!(), cause::Cause::new(ErrorType::AnotherError));
+    let error = error.with_context("oops");
+    assert_eq!(error.context(), Some("oops"));
+    assert_eq!(error.location().file(), file!());
+    assert_eq!(error.location().line(), line);
+
+    let error = error.with_source(std::io::Error::other("disk"));
+    assert_eq!(error.location().line(), line);
+    assert_eq!(error.source().unwrap().to_string(), "disk");
+    assert_eq!(format!("{:#}", error), "AnotherError: oops: disk");
 }

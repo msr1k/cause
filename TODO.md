@@ -41,11 +41,11 @@
 
 ### 分類、コンテキスト、原因、発生位置を分ける
 
-- [ ] `kind()` の追加後、既存の `cause()` と `Deref` の扱いを決める。
-- [ ] `.msg()` を `.with_context()` に、`message()` を `context() -> Option<&str>` に移行する。分類の説明は `context()` に含めない。
-- [ ] `.src()` を `.with_source()` に移行する。元のエラーは引き続き `Error::source()` から取得できるようにする。
-- [ ] `#[track_caller]` と `std::panic::Location` で呼び出し位置を記録し、`location()` から取得できるようにする。
-- [ ] `cause!(kind, "oops")` と `Cause::new(kind).with_context("oops")` の両方で、`context()` が `Some("oops")` を返し、発生位置が残ることを debug と release で検証する。
+- [x] 分類の取得を `kind()` に統一し、既存の `cause()` と `Deref` を削除した。
+- [x] `.msg()` を `.with_context()` に、`message()` を `context() -> Option<&str>` に移行する。分類の説明は `context()` に含めない。
+- [x] `.src()` を `.with_source()` に移行する。元のエラーは引き続き `Error::source()` から取得できるようにする。
+- [x] `#[track_caller]` と `std::panic::Location` で呼び出し位置を記録し、`location()` から取得できるようにする。
+- [x] `cause!(kind, "oops")` と `Cause::new(kind).with_context("oops")` の両方で、`context()` が `Some("oops")` を返し、発生位置が残ることを debug と release で検証する。
 
 ### 他のエラー型と組み合わせる
 

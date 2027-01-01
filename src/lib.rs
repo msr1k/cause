@@ -7,11 +7,11 @@
 //! Use `kind()` to borrow the classification. Only formatting requires `Display`,
 //! and implementing `Error` requires both `Debug` and `Display`.
 //!
-//! Use `{}` to display the kind and optional message. Use `{:#}` to include the
+//! Use `{}` to display the kind and optional context. Use `{:#}` to include the
 //! full chain of errors returned by `source()`, separated by `: `.
 //!
-//! And if you use macro [cause], it automatically stores some extra information,
-//! the filename and line number, only when it was compiled with `debug_assertions`.
+//! Both `Cause::new` and `cause!` record the call site in debug and release builds.
+//! Use `location()` to access the file, line and column.
 //!
 //! # Examples
 //!
@@ -31,11 +31,8 @@
 //! // It creates an instance of `Cause<ErrorType>`
 //! let cause = Cause::new(InternalError);
 //! assert_eq!(cause.to_string(), "InternalError".to_string());
-//! assert!(cause.message().is_none());
+//! assert!(cause.context().is_none());
 //! assert!(cause.source().is_none());
-//!
-//! // It is dereferencable.
-//! assert_eq!(*cause, InternalError);
 //!
 //! let http_status_code = match cause.kind() {
 //!     InternalError => 500,
@@ -44,38 +41,25 @@
 //! };
 //! assert_eq!(http_status_code, 500);
 //!
-//! // set the message:
-//! let cause = Cause::new(InvalidArgumentsError).msg("oops!");
+//! // Set the context.
+//! let cause = Cause::new(InvalidArgumentsError).with_context("oops!");
 //! assert_eq!(cause.to_string(), "InvalidArgumentsError: oops!".to_string());
-//! assert_eq!(cause.message(), Some(&"oops!".to_string()));
+//! assert_eq!(cause.context(), Some("oops!"));
 //! assert!(cause.source().is_none());
 //!
-//! // set the source of this error (any error type can be set with `src()`):
-//! let cause = Cause::new(InternalError).src(Cause::new(NotFoundError));
+//! // Attach a lower-level error.
+//! let cause = Cause::new(InternalError).with_source(Cause::new(NotFoundError));
 //! assert_eq!(cause.to_string(), "InternalError");
 //! assert_eq!(format!("{:#}", cause), "InternalError: NotFoundError");
-//! assert!(cause.message().is_none());
+//! assert!(cause.context().is_none());
 //! assert!(cause.source().is_some());
 //!
-//! // an example of Cause who have a standard io error.
-//! use std::io::Error as IoErr;
-//! use std::io::ErrorKind;
-//! let io_err = IoErr::new(ErrorKind::Other, "oh no!");
-//! println!("{}", Cause::new(InternalError).src(io_err).msg("internal error caused by io error"));
-//! 
-//! // a couple of macro examples
 //! use cause::cause;
 //!
-//! let cause = cause!(InternalError);
-//! println!("{}", cause);
-//!   // => "InternalError" on release build
-//!   // => "InternalError: [lib.rs:68]" on debug build
-//!
-//! let cause = cause!(NotFoundError, "There is no such contents.");
-//! println!("{}", cause);
-//!   // => "NotFoundError: There is no such contents." on release build
-//!   // => "NotFoundError: There is no such contents. [lib.rs:73]" on debug build
-//!
+//! let error = cause!(InternalError, "reading config.toml");
+//! assert_eq!(error.context(), Some("reading config.toml"));
+//! assert_eq!(error.location().file(), file!());
+//! assert_eq!(error.to_string(), "InternalError: reading config.toml");
 //! ```
 
 /// Implements `Display` for a local type using its `Debug` representation.
@@ -93,71 +77,66 @@ macro_rules! display_from_debug {
     };
 }
 
-/// A macro to create a [Cause] which situationally appends filename and line number information at the end of message.
+/// Creates a [Cause] with an optional context at the macro call site.
 #[macro_export]
 macro_rules! cause {
-    ($type:expr) => {
-        if cfg!(debug_assertions) {
-            $crate::Cause::new($type).msg(format!("[{}:{}]", file!(), line!()))
-        } else {
-            $crate::Cause::new($type)
-        }
+    ($kind:expr) => {
+        $crate::Cause::new($kind)
     };
-    ($type:expr, $msg:expr) => {
-        if cfg!(debug_assertions) {
-            $crate::Cause::new($type).msg(format!("{} [{}:{}]", $msg, file!(), line!()))
-        } else {
-            $crate::Cause::new($type).msg($msg)
-        }
+    ($kind:expr, $context:expr) => {
+        $crate::Cause::new($kind).with_context($context)
     };
 }
 
 use std::error::Error;
+use std::panic::Location;
 
 /// A tiny generic implementation of the [std::error::Error] trait.
 #[derive(Debug)]
 pub struct Cause<T> {
-    cause: T,
-    msg: Option<String>,
-    src: Option<Box<dyn Error + Send + 'static>>,
+    kind: T,
+    context: Option<String>,
+    source: Option<Box<dyn Error + Send + 'static>>,
+    location: &'static Location<'static>,
 }
 
 impl<T> Cause<T> {
-
-    /// Create a [Cause] instance with its `cause`.
-    pub fn new(cause: T) -> Self {
+    /// Create an error and record the caller's location.
+    #[track_caller]
+    pub fn new(kind: T) -> Self {
         Self {
-            cause,
-            msg: None,
-            src: None,
+            kind,
+            context: None,
+            source: None,
+            location: Location::caller(),
         }
     }
 
-    /// Set the message for this error.
-    pub fn msg(mut self, msg: impl Into<String>) -> Self {
-        self.msg = Some(msg.into());
+    /// Set the context describing what happened.
+    pub fn with_context(mut self, context: impl Into<String>) -> Self {
+        self.context = Some(context.into());
         self
     }
 
-    /// Set the lower-level source of this error, if any.
-    pub fn src(mut self, src: impl Error + Send + 'static) -> Self {
-        self.src = Some(Box::new(src));
+    /// Set the lower-level error returned by [Error::source].
+    pub fn with_source(mut self, source: impl Error + Send + 'static) -> Self {
+        self.source = Some(Box::new(source));
         self
     }
 
     /// Borrow the classification without requiring formatting traits.
     pub fn kind(&self) -> &T {
-        &self.cause
+        &self.kind
     }
 
-    /// Get a reference to the `cause`
-    pub fn cause(&self) -> &T {
-        self.kind()
+    /// Borrow the context supplied to [Self::with_context].
+    pub fn context(&self) -> Option<&str> {
+        self.context.as_deref()
     }
 
-    /// Get a reference to the message
-    pub fn message(&self) -> Option<&String> {
-        self.msg.as_ref()
+    /// Return the call site of [Self::new] or [cause!].
+    pub fn location(&self) -> &'static Location<'static> {
+        self.location
     }
 }
 
@@ -166,12 +145,12 @@ use std::fmt::Debug;
 
 impl<T: Display> Display for Cause<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> Result<(), std::fmt::Error> {
-        write!(f, "{}", self.cause)?;
-        if let Some(message) = &self.msg {
-            write!(f, ": {}", message)?;
+        write!(f, "{}", self.kind)?;
+        if let Some(context) = self.context() {
+            write!(f, ": {}", context)?;
         }
         if f.alternate() {
-            let mut next = self.src.as_deref().map(|e| e as &dyn Error);
+            let mut next = self.source.as_deref().map(|e| e as &dyn Error);
             while let Some(error) = next {
                 write!(f, ": {}", error)?;
                 next = error.source();
@@ -183,16 +162,7 @@ impl<T: Display> Display for Cause<T> {
 
 impl<T: Debug + Display> Error for Cause<T> {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        self.src.as_deref().map(|e| e as &dyn Error)
-    }
-}
-
-use std::ops::Deref;
-
-impl<T: Debug> Deref for Cause<T> {
-    type Target = T;
-    fn deref(&self) -> &T {
-        &self.cause
+        self.source.as_deref().map(|e| e as &dyn Error)
     }
 }
 
@@ -225,19 +195,19 @@ mod tests {
 
         let error = super::Cause::new(Kind);
         assert_eq!(error.to_string(), "Configuration error");
-        let error = error.msg("Failed to read config.toml");
+        let error = error.with_context("Failed to read config.toml");
         assert_eq!(error.to_string(), "Configuration error: Failed to read config.toml");
     }
 
     #[test]
-    fn kind_and_optional_message() {
+    fn kind_and_optional_context() {
         let error = super::Cause::new(ErrorType::InvalidArgumentsError);
-        assert_eq!(*error, ErrorType::InvalidArgumentsError);
-        assert!(error.message().is_none());
+        assert_eq!(error.kind(), &ErrorType::InvalidArgumentsError);
+        assert!(error.context().is_none());
         assert_eq!(error.to_string(), "InvalidArgumentsError");
 
-        let error = error.msg("oops");
-        assert_eq!(error.message().map(String::as_str), Some("oops"));
+        let error = error.with_context("oops");
+        assert_eq!(error.context(), Some("oops"));
         assert_eq!(error.to_string(), "InvalidArgumentsError: oops");
     }
 
@@ -248,7 +218,7 @@ mod tests {
 
         let error = super::Cause::new(ErrorType::InternalError);
         assert!(error.source().is_none());
-        let error = error.src(io::Error::new(ErrorKind::NotFound, "missing"));
+        let error = error.with_source(io::Error::new(ErrorKind::NotFound, "missing"));
         let source = error.source().unwrap().downcast_ref::<io::Error>().unwrap();
         assert_eq!(source.kind(), ErrorKind::NotFound);
         assert_eq!(error.to_string(), "InternalError");
@@ -259,8 +229,8 @@ mod tests {
     fn displays_each_layer_once() {
         use std::error::Error;
 
-        let read = super::Cause::new("Read").src(std::io::Error::other("disk"));
-        let load = super::Cause::new("Load").src(read);
+        let read = super::Cause::new("Read").with_source(std::io::Error::other("disk"));
+        let load = super::Cause::new("Load").with_source(read);
 
         assert_eq!(load.to_string(), "Load");
         let read = load.source().unwrap();
@@ -268,7 +238,7 @@ mod tests {
         assert_eq!(read.source().unwrap().to_string(), "disk");
         assert_eq!(format!("{:#}", load), "Load: Read: disk");
 
-        let load = load.msg("config.toml");
+        let load = load.with_context("config.toml");
         assert_eq!(load.to_string(), "Load: config.toml");
         assert_eq!(format!("{:#}", load), "Load: config.toml: Read: disk");
     }
