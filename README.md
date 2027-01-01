@@ -9,11 +9,11 @@ Using the macro on a type that already implements `Display` causes a conflicting
 Use `kind()` to borrow the classification. Only formatting requires `Display`,
 and implementing `Error` requires both `Debug` and `Display`.
 
-Use `{}` to display the kind and optional message. Use `{:#}` to include the
+Use `{}` to display the kind and optional context. Use `{:#}` to include the
 full chain of errors returned by `source()`, separated by `: `.
 
-And if you use macro [cause], it automatically stores some extra information,
-the filename and line number, only when it was compiled with `debug_assertions`.
+Both `Cause::new` and `cause!` record the call site in debug and release builds.
+Use `location()` to access the file, line and column.
 
 ## Examples
 
@@ -33,11 +33,8 @@ use std::error::Error;
 // It creates an instance of `Cause<ErrorType>`
 let cause = Cause::new(InternalError);
 assert_eq!(cause.to_string(), "InternalError".to_string());
-assert!(cause.message().is_none());
+assert!(cause.context().is_none());
 assert!(cause.source().is_none());
-
-// It is dereferencable.
-assert_eq!(*cause, InternalError);
 
 let http_status_code = match cause.kind() {
     InternalError => 500,
@@ -46,39 +43,35 @@ let http_status_code = match cause.kind() {
 };
 assert_eq!(http_status_code, 500);
 
-// set the message:
-let cause = Cause::new(InvalidArgumentsError).msg("oops!");
+// Set the context.
+let cause = Cause::new(InvalidArgumentsError).with_context("oops!");
 assert_eq!(cause.to_string(), "InvalidArgumentsError: oops!".to_string());
-assert_eq!(cause.message(), Some(&"oops!".to_string()));
+assert_eq!(cause.context(), Some("oops!"));
 assert!(cause.source().is_none());
 
-// set the source of this error (any error type can be set with `src()`):
-let cause = Cause::new(InternalError).src(Cause::new(NotFoundError));
+// Attach a lower-level error.
+let cause = Cause::new(InternalError).with_source(Cause::new(NotFoundError));
 assert_eq!(cause.to_string(), "InternalError");
 assert_eq!(format!("{:#}", cause), "InternalError: NotFoundError");
-assert!(cause.message().is_none());
+assert!(cause.context().is_none());
 assert!(cause.source().is_some());
 
-// an example of Cause who have a standard io error.
-use std::io::Error as IoErr;
-use std::io::ErrorKind;
-let io_err = IoErr::new(ErrorKind::Other, "oh no!");
-println!("{}", Cause::new(InternalError).src(io_err).msg("internal error caused by io error"));
-
-// a couple of macro examples
 use cause::cause;
 
-let cause = cause!(InternalError);
-println!("{}", cause);
-  // => "InternalError" on release build
-  // => "InternalError: [lib.rs:68]" on debug build
-
-let cause = cause!(NotFoundError, "There is no such contents.");
-println!("{}", cause);
-  // => "NotFoundError: There is no such contents." on release build
-  // => "NotFoundError: There is no such contents. [lib.rs:73]" on debug build
-
+let error = cause!(InternalError, "reading config.toml");
+assert_eq!(error.context(), Some("reading config.toml"));
+assert_eq!(error.location().file(), file!());
+assert_eq!(error.to_string(), "InternalError: reading config.toml");
 ```
+
+## Migrating from 0.1.x
+
+Use `error.kind()` in place of `error.cause()` or `&*error`. The inherent
+`cause()` method and the `Deref` implementation have been removed.
+
+Replace `.msg(text)` with `.with_context(text)` and `.src(err)` with
+`.with_source(err)`. The new `context()` accessor replaces `message()` and
+returns `Option<&str>`. Read the call site separately with `location()`.
 
 ## Changelog
 
