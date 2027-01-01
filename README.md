@@ -50,6 +50,25 @@ to handle read and parse failures differently. For a command-line tool
 that reports failures with context and exits, `anyhow` lets you propagate
 different error types without defining a shared classification.
 
+## Examples
+
+### Read a port from a configuration file
+
+From the repository root, save a port number such as `8080` in `port.txt`.
+Run `cargo run --example config -- port.txt`.
+Try a missing file to see how `with_cause` adds the path to the I/O error.
+Put `abc` in the file to see the parse error.
+
+### Translate data errors at a service boundary
+
+Run `cargo run --example service` to compare two ways of reporting an
+invalid user ID from a stored record.
+
+- Use `.cause()` when callers need the data layer's classification.
+  The service error's source is the data error, which holds the parse error.
+- Use `.map_kind()` when callers only need the service classification.
+  The parse error becomes the service error's direct source.
+
 ## Working with errors
 
 Use `error.map_kind(f)` to translate the kind while keeping the context,
@@ -148,7 +167,7 @@ The default `{}` format now shows just the kind and optional context.
 Use `{:#}` to include the source chain, or follow `Error::source()` to
 inspect each error individually.
 
-`cause!` is deprecated in 0.2.0 and scheduled for removal in 0.3.0.
+`cause!` was deprecated in 0.2.0. Replace it before upgrading to 0.3.0.
 
 | Deprecated call | Replacement |
 | --- | --- |
@@ -166,6 +185,11 @@ need its text, use `.with_context(err.to_string())`. This keeps the text
 but discards the original error type and its source chain.
 
 ## Changelog
+
+### Unreleased
+
+- Removed `cause!`. Use `Cause::new(kind)` and chain `.with_context(text)`
+  if you need context.
 
 ### 0.2.0
 

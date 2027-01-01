@@ -15,23 +15,6 @@ macro_rules! display_from_debug {
     };
 }
 
-/// Creates a [Cause] with an optional context at the macro call site.
-///
-/// Scheduled for removal in 0.3.0. [Cause::new] records the same call site.
-#[deprecated(
-    since = "0.2.0",
-    note = "use `Cause::new(kind)` or `Cause::new(kind).with_context(context)`"
-)]
-#[macro_export]
-macro_rules! cause {
-    ($kind:expr) => {
-        $crate::Cause::new($kind)
-    };
-    ($kind:expr, $context:expr) => {
-        $crate::Cause::new($kind).with_context($context)
-    };
-}
-
 use std::error::Error;
 use std::panic::Location;
 
