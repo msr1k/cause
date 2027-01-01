@@ -96,7 +96,7 @@ use std::panic::Location;
 pub struct Cause<T> {
     kind: T,
     context: Option<String>,
-    source: Option<Box<dyn Error + Send + 'static>>,
+    source: Option<Box<dyn Error + Send + Sync + 'static>>,
     location: &'static Location<'static>,
 }
 
@@ -119,7 +119,7 @@ impl<T> Cause<T> {
     }
 
     /// Set the lower-level error returned by [Error::source].
-    pub fn with_source(mut self, source: impl Error + Send + 'static) -> Self {
+    pub fn with_source(mut self, source: impl Error + Send + Sync + 'static) -> Self {
         self.source = Some(Box::new(source));
         self
     }
@@ -176,6 +176,12 @@ mod tests {
     }
 
     crate::display_from_debug!(ErrorType);
+
+    #[test]
+    fn cause_is_send_and_sync() {
+        fn assert_error<T: std::error::Error + Send + Sync>() {}
+        assert_error::<super::Cause<ErrorType>>();
+    }
 
     #[test]
     fn kind_requires_no_formatting_traits() {

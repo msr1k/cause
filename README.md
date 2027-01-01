@@ -66,12 +66,46 @@ assert_eq!(error.to_string(), "InternalError: reading config.toml");
 
 ## Migrating from 0.1.x
 
+If your kind only implements `Debug`, add `display_from_debug!` to keep
+the variant name as the error description. Skip this macro if your kind
+already implements `Display`.
+
+```rust
+#[derive(Debug)]
+enum Kind {
+    Config,
+}
+
+cause::display_from_debug!(Kind);
+
+let error = cause::Cause::new(Kind::Config)
+    .with_context("reading config.toml")
+    .with_source(std::io::Error::other("disk"));
+assert_eq!(error.to_string(), "Config: reading config.toml");
+assert_eq!(format!("{:#}", error), "Config: reading config.toml: disk");
+```
+
 Use `error.kind()` in place of `error.cause()` or `&*error`. The inherent
 `cause()` method and the `Deref` implementation have been removed.
 
 Replace `.msg(text)` with `.with_context(text)` and `.src(err)` with
 `.with_source(err)`. The new `context()` accessor replaces `message()` and
-returns `Option<&str>`. Read the call site separately with `location()`.
+returns `Option<&str>` instead of `Option<&String>`.
+
+The default `{}` format now shows just the kind and optional context.
+Use `{:#}` to include the source chain, or follow `Error::source()` to
+inspect each error individually.
+
+Both `Cause::new` and `cause!` now capture the caller's location in debug
+and release builds. The macro previously appended the file and line to
+the message in debug builds. Use `error.location()` to read the location
+separately.
+
+`with_source()` now requires `Error + Send + Sync + 'static`. This allows
+`Cause<K>` to implement `Send + Sync` when `K` does. If a source lacks
+`Sync`, convert it to a thread-safe error before attaching it. If you only
+need its text, use `.with_context(err.to_string())`. This keeps the text
+but discards the original error type and its source chain.
 
 ## Changelog
 
