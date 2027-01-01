@@ -9,6 +9,9 @@ Using the macro on a type that already implements `Display` causes a conflicting
 Use `kind()` to borrow the classification. Only formatting requires `Display`,
 and implementing `Error` requires both `Debug` and `Display`.
 
+Use `{}` to display the kind and optional message. Use `{:#}` to include the
+full chain of errors returned by `source()`, separated by `: `.
+
 And if you use macro [cause], it automatically stores some extra information,
 the filename and line number, only when it was compiled with `debug_assertions`.
 
@@ -51,10 +54,8 @@ assert!(cause.source().is_none());
 
 // set the source of this error (any error type can be set with `src()`):
 let cause = Cause::new(InternalError).src(Cause::new(NotFoundError));
-assert_eq!(
-    cause.to_string(),
-    "InternalError\n\nCaused by:\n    NotFoundError\n".to_string()
-);
+assert_eq!(cause.to_string(), "InternalError");
+assert_eq!(format!("{:#}", cause), "InternalError: NotFoundError");
 assert!(cause.message().is_none());
 assert!(cause.source().is_some());
 
