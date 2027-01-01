@@ -35,7 +35,7 @@ For custom descriptions, replace the `Kind` definition and
 `display_from_debug!` invocation with the following definition in a project
 that uses `thiserror`. The body of `load` stays the same.
 
-```rust
+```rust,ignore
 #[derive(Debug, thiserror::Error)]
 enum Kind {
     #[error("File read failed")]
